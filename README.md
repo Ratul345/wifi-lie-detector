@@ -1,0 +1,112 @@
+# 📡 WiFi Lie Detector
+
+**"WiFi can see you move!" Can it, in *your* room? Take the blind test and find out.**
+
+The internet is full of WiFi sensing demos. Many of them run on simulated data. This tool does one thing: it measures how often a WiFi signal *actually* detects your movement, and gives you a score you can share.
+
+## How it works
+
+1. It learns what your signal looks like while the room is still.
+2. It tells you to **WALK** or **STAY STILL**, in a random order (spoken aloud).
+3. The detector sees only the signal, never the instruction.
+4. At the end you get a score card, with the odds that a coin flip would have done just as well.
+
+| Verdict | Meaning |
+|---|---|
+| **REAL SIGNAL** | A coin flip would score this well 5% of the time or less |
+| **NOT PROVEN** | More than half right, but luck could explain it |
+| **NO BETTER THAN A COIN** | Half right or worse |
+
+With 10 rounds you need 9 correct to earn **REAL SIGNAL**.
+
+## What you need
+
+- Python 3.8 or newer (no packages to install)
+- An Android phone connected to WiFi, with [USB debugging](https://developer.android.com/studio/debug/dev-options) turned on
+- [`adb`](https://developer.android.com/tools/releases/platform-tools) on your PATH
+- A WiFi router
+
+No ESP32, no special WiFi card, no root.
+
+## Quick start
+
+```bash
+python lie_detector.py
+```
+
+Open <http://127.0.0.1:8766> and press **Start test**.
+
+No phone handy? Try the interface with fake data (the score card is clearly marked as simulated):
+
+```bash
+python lie_detector.py --source demo
+```
+
+### Tips for a fair test
+
+- Put the phone on a table, a few metres from the router, and don't touch it during the test.
+- Walk **between** the phone and the router.
+- When it says STAY STILL, really stay still. Other people and pets count as movement.
+- Run it more than once. One lucky run proves nothing.
+
+## Test your own sensor
+
+Got an ESP32, a radar module, or something else? Start in HTTP mode:
+
+```bash
+python lie_detector.py --source http
+```
+
+Then send a number a few times per second:
+
+```bash
+curl -X POST http://127.0.0.1:8766/sample -H "Content-Type: application/json" -d '{"value": -57}'
+```
+
+The detector treats **variation** in that number as movement, so send a raw signal (strength, amplitude, distance), not a yes/no result.
+
+## Options
+
+| Option | Default | Description |
+|---|---|---|
+| `--source` | `adb` | `adb`, `demo` or `http` |
+| `--serial` | | Pick a phone if several are connected |
+| `--port` | `8766` | Web interface port |
+| `--no-ping` | | By default the phone pings your router during a test, to encourage fresher signal readings. This turns it off |
+| `--calibrate-seconds` | `20` | Length of the quiet-room measurement |
+| `--ready-seconds` | `5` | Time to start or stop walking before each round |
+| `--round-seconds` | `12` | Length of each round |
+| `--interval` | `0.5` | Seconds between readings |
+
+## Limitations
+
+Please read these before drawing conclusions.
+
+- A phone reports a single signal-strength number (RSSI). It can hint at **movement**. It cannot see shapes, count people, or find positions.
+- Many phones refresh RSSI only every few seconds, so quick movements are missed.
+- The score applies to your room, your phone and your router placement. It is not a general verdict on WiFi sensing, and it says nothing about CSI-based hardware unless you feed that in.
+- The detector is deliberately simple: it compares signal variation with a threshold. A better one is a welcome contribution.
+
+## Privacy
+
+Everything runs on your computer. The server listens on `127.0.0.1` only, and nothing is uploaded.
+
+Only sense spaces you own, or where everyone present has agreed.
+
+## Contributing
+
+Ideas that would help:
+
+- Better detection methods, compared using the same blind test
+- More signal sources (Linux and Windows WiFi adapters, ESP32 CSI)
+- Score cards from different rooms and phones: share yours in an issue
+
+Run the tests with:
+
+```bash
+python -m unittest discover -s tests
+```
+
+## License
+
+[MIT](LICENSE)
