@@ -100,9 +100,9 @@
     <h2>Can your WiFi <em>really</em> see you move?</h2>
     <p class="lead">Take a blind test. You get random orders to walk or freeze. The detector only sees the signal. Then we count how often it was right.</p>
     <div class="steps">
-      <div class="card"><span>1</span><b>Place the phone</b>On a table, with open space between it and your router.</div>
+      <div class="card"><span>1</span><b>Place your device</b>Laptop or phone on a table, with open space between it and your router.</div>
       <div class="card"><span>2</span><b>Freeze</b>Stay still while it learns what a quiet room looks like.</div>
-      <div class="card"><span>3</span><b>Follow the voice</b>Walk between phone and router, or stop, when told.</div>
+      <div class="card"><span>3</span><b>Follow the voice</b>Walk between the device and router, or stop, when told.</div>
     </div>
   </section>
 
@@ -149,7 +149,7 @@
     <div id="past"></div>
   </section>
 
-  <footer>Runs only on this computer. Nothing is uploaded.<br>A phone's signal strength can hint at movement. It cannot see shapes or count people.</footer>
+  <footer>Runs only on this computer. Nothing is uploaded.<br>WiFi signal strength can hint at movement. It cannot see shapes or count people.</footer>
 </div>
 
 <script>
@@ -210,7 +210,7 @@ function stage(s) {
   if (s.phase === 'calibrating') return { icon: '🤫', big: 'FREEZE', color: 'var(--warn)', mood: 'freeze', hint: 'Learning what a quiet room looks like.' };
   if (s.phase === 'ready') return { ...go, hint: `${turn}: get ready...` };
   if (s.phase === 'measuring') return { ...go, hint: `${turn}: ${walk ? 'keep walking!' : 'do not move!'}` };
-  return { icon: '📱', big: 'Get ready', color: 'var(--warn)', mood: 'freeze', hint: 'Put the phone down and keep still.' };
+  return { icon: '📱', big: 'Get ready', color: 'var(--warn)', mood: 'freeze', hint: 'Put the device down and keep still.' };
 }
 
 function render(s) {
@@ -303,13 +303,13 @@ function showTip(s) {
   let title = '', body = '';
   if (r.missed && spread <= 3) {
     title = 'Your signal barely moved.';
-    body = `It stayed within ${spread} points, even while you walked, so there was nothing to detect. Move the phone 1 to 2 metres from the router and walk right between them.`;
+    body = `It stayed within ${spread} points, even while you walked, so there was nothing to detect. Move the laptop or phone 1 to 2 metres from the router and walk right between them.`;
   } else if (r.false_alarms > r.missed) {
     title = 'Too many false alarms.';
-    body = 'Something changed the signal while you stood still. Check for other people or pets, and do not touch the phone.';
+    body = 'Something changed the signal while you stood still. Check for other people or pets, and do not touch the device.';
   } else if (r.missed) {
     title = 'It missed some movement.';
-    body = 'Walk closer to the straight line between phone and router, and keep moving for the whole round.';
+    body = 'Walk closer to the straight line between the device and router, and keep moving for the whole round.';
   }
   $('tip').hidden = !title;
   const strong = document.createElement('b');

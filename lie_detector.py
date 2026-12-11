@@ -10,6 +10,7 @@ import random
 import re
 import statistics
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -140,6 +141,73 @@ def parse_rssi(output):
     return None
 
 
+class LaptopSource:
+    """Signal strength of this computer's own WiFi connection (Windows or Linux)."""
+    name = "Laptop WiFi"
+
+    def __init__(self, system=sys.platform):
+        self.system = system
+
+    def read(self):
+        try:
+            if self.system.startswith("win"):
+                output = subprocess.run(["netsh", "wlan", "show", "interfaces"],
+                                        capture_output=True, text=True,
+                                        errors="replace", timeout=10).stdout
+                return parse_netsh(output)
+            if self.system.startswith("linux"):
+                return parse_proc_wireless(Path("/proc/net/wireless").read_text())
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return None
+
+
+def parse_netsh(output):
+    """dBm from `netsh wlan show interfaces`. Older Windows reports only a percentage."""
+    match = re.search(r"^\s*Rssi\s*:\s*(-\d+)", output, re.MULTILINE | re.IGNORECASE)
+    if match:
+        return int(match.group(1))
+    match = re.search(r"^\s*Signal\s*:\s*(\d{1,3})\s*%", output, re.MULTILINE)
+    return int(match.group(1)) / 2 - 100 if match else None
+
+
+def parse_proc_wireless(text):
+    """Signal level from Linux /proc/net/wireless (columns: name, status, link, level)."""
+    for line in text.splitlines():
+        match = re.match(r"\s*[\w.-]+:\s+\S+\s+\S+\s+(-\d+)", line)
+        if match and int(match.group(1)) > -127:
+            return int(match.group(1))
+    return None
+
+
+class AutoSource:
+    """Use the laptop's WiFi if it is connected, otherwise an Android phone."""
+
+    def __init__(self, laptop, phone):
+        self.laptop, self.phone = laptop, phone
+        self.active = None
+
+    @property
+    def name(self):
+        return self.active.name if self.active else "Laptop WiFi or Android phone"
+
+    def choose(self):
+        """Checked again before every test, so a phone can be plugged in later."""
+        self.active = next((s for s in (self.laptop, self.phone)
+                            if s.read() is not None), None)
+        return self.active
+
+    def start_traffic(self):
+        if self.choose() is self.phone:
+            self.phone.start_traffic()
+
+    def stop_traffic(self):
+        self.phone.stop_traffic()
+
+    def read(self):
+        return self.active.read() if self.active else None
+
+
 class DemoSource:
     """Made-up signal for trying the interface. Results are labelled SIMULATED."""
     name = "SIMULATED"
@@ -220,7 +288,9 @@ class Test:
             if value is None:
                 missed += 1
                 if missed >= 6:
-                    raise RuntimeError("Lost the sensor. Check the cable and that WiFi is on.")
+                    raise RuntimeError(
+                        "No signal. Connect this laptop to WiFi, or plug in an Android "
+                        "phone (WiFi on, USB debugging on).")
             else:
                 missed = 0
                 samples.append(value)
@@ -231,11 +301,11 @@ class Test:
 
     def _run(self, total, cancel):
         try:
-            if isinstance(self.source, AdbSource):
+            if hasattr(self.source, "start_traffic"):
                 self.source.start_traffic()
             if isinstance(self.source, DemoSource):
                 self.source.moving = False
-            # Time to put the phone down and settle before measuring.
+            # Time to put the device down and settle before measuring.
             self._collect(self.ready_seconds, "settle", cancel)
             calm = self._collect(self.calibrate_seconds, "calibrating", cancel)
             if cancel.is_set():
@@ -261,7 +331,7 @@ class Test:
             if not cancel.is_set():
                 self._set(phase="error", error=str(error))
         finally:
-            if isinstance(self.source, AdbSource):
+            if hasattr(self.source, "stop_traffic"):
                 self.source.stop_traffic()
 
 
@@ -324,7 +394,8 @@ def make_handler(test):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--source", choices=["adb", "demo", "http"], default="adb")
+    parser.add_argument("--source", choices=["auto", "laptop", "adb", "demo", "http"],
+                        default="auto")
     parser.add_argument("--serial", help="adb device serial, if more than one phone")
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--no-ping", action="store_true",
@@ -335,8 +406,14 @@ def main():
     parser.add_argument("--interval", type=float, default=0.5, help="seconds between readings")
     args = parser.parse_args()
 
-    source = {"adb": lambda: AdbSource(args.serial, ping=not args.no_ping),
+    def phone():
+        return AdbSource(args.serial, ping=not args.no_ping)
+
+    source = {"auto": lambda: AutoSource(LaptopSource(), phone()),
+              "laptop": LaptopSource, "adb": phone,
               "demo": DemoSource, "http": HttpSource}[args.source]()
+    if isinstance(source, AutoSource):
+        source.choose()
     test = Test(source, args.calibrate_seconds, args.ready_seconds,
                 args.round_seconds, args.interval)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(test))

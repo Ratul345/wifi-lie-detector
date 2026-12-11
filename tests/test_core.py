@@ -45,6 +45,36 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(ld.parse_gateway("1.1.1.1 via 192.168.0.1 dev wlan0"), "192.168.0.1")
         self.assertIsNone(ld.parse_gateway("RTNETLINK answers: Network is unreachable"))
 
+    def test_parse_windows_wifi(self):
+        self.assertEqual(ld.parse_netsh("    Signal   : 80%\n    Rssi     : -57\n"), -57)
+        self.assertEqual(ld.parse_netsh("    Signal   : 80%\n"), -60)
+        self.assertIsNone(ld.parse_netsh("The Wireless AutoConfig Service is not running."))
+
+    def test_parse_linux_wifi(self):
+        text = ("Inter-| sta-|   Quality        |\n"
+                " face | tus | link level noise |\n"
+                " wlan0: 0000   54.  -56.  -256        0      0      0\n")
+        self.assertEqual(ld.parse_proc_wireless(text), -56)
+        self.assertIsNone(ld.parse_proc_wireless("Inter-| sta-|\n face | tus |\n"))
+
+    def test_auto_prefers_laptop_then_phone(self):
+        class Fake:
+            def __init__(self, name, value):
+                self.name, self.value = name, value
+
+            def read(self):
+                return self.value
+
+        laptop, phone = Fake("laptop", -50), Fake("phone", -60)
+        auto = ld.AutoSource(laptop, phone)
+        self.assertIs(auto.choose(), laptop)
+        laptop.value = None
+        self.assertIs(auto.choose(), phone)
+        self.assertEqual(auto.read(), -60)
+        phone.value = None
+        self.assertIsNone(auto.choose())
+        self.assertIsNone(auto.read())
+
     def test_full_run_with_simulated_signal(self):
         test = ld.Test(ld.DemoSource(), 0.5, 0.05, 0.5, 0.01)
         test.start(4)
