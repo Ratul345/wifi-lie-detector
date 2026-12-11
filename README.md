@@ -2,6 +2,12 @@
 
 **"WiFi can see you move!" Can it, in *your* room? Take the blind test and find out.**
 
+<p align="center">
+  <img src="docs/demo.gif" width="600" alt="A blind test running: walk and stay-still prompts, then a score card">
+</p>
+
+<p align="center"><em>Recorded in demo mode with simulated data, sped up. Real rooms score differently, often much worse.</em></p>
+
 The internet is full of WiFi sensing demos. Many of them run on simulated data. This tool does one thing: it measures how often a WiFi signal *actually* detects your movement, and gives you a score you can share.
 
 ## How it works
