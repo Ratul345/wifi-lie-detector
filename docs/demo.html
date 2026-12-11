@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WiFi Lie Detector</title>
+<style>
+  :root {
+    --bg: #060912; --card: #0e1526; --line: #1e2b47; --text: #e8f0ff; --dim: #8496ba;
+    --accent: #4f8cff; --walk: #34e08a; --still: #4fc3ff; --warn: #ffcf5c; --bad: #ff6479;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; min-height: 100vh; transition: background .6s; }
+  body[data-mood="walk"] { background: #04170f; }
+  body[data-mood="still"] { background: #04121f; }
+  body[data-mood="freeze"] { background: #171204; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+
+  header { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 40px; height: 40px; flex: none; }
+  header h1 { font-size: 18px; line-height: 1.2; }
+  header p { font-size: 12px; color: var(--dim); }
+  #mute { margin-left: auto; padding: 7px 12px; font-size: 13px; }
+  .banner { margin-top: 14px; border: 1px solid var(--warn); color: var(--warn); background: #2b2105; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600; text-align: center; }
+
+  section { margin-top: 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  h2 { font-size: clamp(30px, 7vw, 46px); line-height: 1.12; letter-spacing: -.5px; text-align: center; }
+  h2 em { font-style: normal; background: linear-gradient(90deg, var(--still), var(--walk)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--dim); text-align: center; margin: 12px auto 0; max-width: 480px; line-height: 1.5; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 24px; }
+  .steps div { font-size: 14px; color: var(--dim); line-height: 1.45; }
+  .steps b { display: block; color: var(--text); margin: 8px 0 3px; font-size: 15px; }
+  .steps span { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #182a50; color: var(--still); font-weight: 700; }
+
+  button { font: inherit; color: var(--text); background: #16223c; border: 1px solid #2b3e66; border-radius: 10px; padding: 11px 18px; cursor: pointer; }
+  button:hover { filter: brightness(1.2); }
+  button:focus-visible { outline: 3px solid var(--still); outline-offset: 2px; }
+  .primary { background: var(--accent); border-color: var(--accent); font-weight: 700; font-size: 17px; padding: 14px 34px; }
+  .row { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .seg { display: inline-flex; border: 1px solid #2b3e66; border-radius: 10px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; font-size: 14px; color: var(--dim); }
+  .seg button[aria-pressed="true"] { background: #22365f; color: var(--text); font-weight: 600; }
+
+  #run { text-align: center; }
+  .ring { position: relative; width: min(300px, 74vw); aspect-ratio: 1; margin: 0 auto; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 7; }
+  .ring .track { stroke: #ffffff14; }
+  #arc { stroke-linecap: round; transition: stroke-dashoffset .35s linear, stroke .3s; }
+  .ring .inside { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #icon { font-size: 52px; line-height: 1; }
+  #big { font-size: clamp(30px, 8vw, 42px); font-weight: 800; margin-top: 6px; }
+  #count { font: 600 26px Consolas, monospace; color: var(--dim); }
+  #hint { font-size: 18px; margin-top: 14px; min-height: 27px; }
+
+  .dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #2c3b5c; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+  .dot.now { border-color: var(--text); animation: pulse 1s infinite; }
+  .dot.right { background: #137a45; border-color: var(--walk); }
+  .dot.wrong { background: #8a1f31; border-color: var(--bad); }
+  @keyframes pulse { 50% { transform: scale(1.18); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  canvas { display: block; width: 100%; }
+  #sharecard { border-radius: 14px; }
+  .signal-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-bottom: 8px; }
+  .signal-head b { color: var(--text); font: 600 15px Consolas, monospace; }
+  #graph { height: 110px; }
+
+  .tip { border-color: var(--warn); line-height: 1.55; font-size: 14px; }
+  .tip b { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 9px 6px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  tr:last-child td { border-bottom: 0; }
+  h3 { font-size: 15px; margin-bottom: 8px; }
+  .past { display: flex; justify-content: space-between; font-size: 14px; padding: 7px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+  .past:last-child { border-bottom: 0; }
+  .past b { color: var(--text); }
+  footer { color: var(--dim); font-size: 12px; text-align: center; margin-top: 28px; line-height: 1.6; }
+
+  @media (max-width: 520px) { .steps { grid-template-columns: 1fr; } header p { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="logo" viewBox="0 0 40 40" fill="none" stroke="#4fc3ff" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+      <path d="M5 16a22 22 0 0 1 30 0"/><path d="M11 23a14 14 0 0 1 18 0"/><circle cx="20" cy="31" r="3.5" fill="#34e08a" stroke="none"/>
+    </svg>
+    <div><h1>WiFi Lie Detector</h1><p id="source">Connecting...</p></div>
+    <button id="mute" aria-pressed="false">🔊 Voice on</button>
+  </header>
+  <div class="banner" id="sim" hidden>SIMULATED DATA: not a real measurement</div>
+  <div class="banner" id="problem" hidden></div>
+
+  <section id="home">
+    <h2>Can your WiFi <em>really</em> see you move?</h2>
+    <p class="lead">Take a blind test. You get random orders to walk or freeze. The detector only sees the signal. Then we count how often it was right.</p>
+    <div class="steps">
+      <div class="card"><span>1</span><b>Place your device</b>Laptop or phone on a table, with open space between it and your router.</div>
+      <div class="card"><span>2</span><b>Freeze</b>Stay still while it learns what a quiet room looks like.</div>
+      <div class="card"><span>3</span><b>Follow the voice</b>Walk between the device and router, or stop, when told.</div>
+    </div>
+  </section>
+
+  <section id="run" hidden>
+    <div class="ring">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="54"/><circle id="arc" cx="60" cy="60" r="54"/></svg>
+      <div class="inside" aria-live="polite"><div id="icon"></div><div id="big"></div><div id="count"></div></div>
+    </div>
+    <div id="hint"></div>
+  </section>
+
+  <section id="result" hidden>
+    <canvas id="sharecard" width="1200" height="675" role="img" aria-label="Score card"></canvas>
+  </section>
+
+  <div class="dots" id="dots"></div>
+
+  <div class="row">
+    <div class="seg" id="rounds" role="group" aria-label="Number of rounds">
+      <button data-n="6" aria-pressed="false">Quick · 6</button>
+      <button data-n="10" aria-pressed="true">Normal · 10</button>
+      <button data-n="20" aria-pressed="false">Serious · 20</button>
+    </div>
+    <button class="primary" id="start">Start test</button>
+    <button id="stop" hidden>Stop test</button>
+    <button id="save" hidden>⬇ Download card</button>
+    <button id="copy" hidden>Copy result</button>
+  </div>
+
+  <section class="card tip" id="tip" hidden></section>
+
+  <section class="card" id="signal" hidden>
+    <div class="signal-head"><span>Live signal</span><span>now <b id="now">--</b> &nbsp; range <b id="range">--</b></span></div>
+    <canvas id="graph"></canvas>
+  </section>
+
+  <section class="card" id="details" hidden>
+    <h3>Round by round</h3>
+    <table><thead><tr><th>Round</th><th>You were told to</th><th>Detector said</th><th>Result</th></tr></thead><tbody id="table"></tbody></table>
+  </section>
+
+  <section class="card" id="history" hidden>
+    <h3>Your past runs</h3>
+    <div id="past"></div>
+  </section>
+
+  <footer>Runs only on this computer. Nothing is uploaded.<br>WiFi signal strength can hint at movement. It cannot see shapes or count people.</footer>
+</div>
+
+<script src="mock.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const RUNNING = ['starting', 'settle', 'calibrating', 'ready', 'measuring'];
+const CIRCLE = 2 * Math.PI * 54;
+let rounds = 10, muted = false, spoken = '', finished = '', phaseKey = '', phaseLength = 1, last = null;
+
+// Storage can be blocked by the browser; the page works without it.
+const load = () => { try { return JSON.parse(localStorage.getItem('lie-runs')) || []; } catch { return []; } };
+const store = runs => { try { localStorage.setItem('lie-runs', JSON.stringify(runs)); } catch {} };
+
+const post = (path, body = {}) => fetch(path, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+}).catch(() => {});
+
+$('rounds').onclick = e => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  rounds = +button.dataset.n;
+  for (const b of $('rounds').children) b.setAttribute('aria-pressed', b === button);
+};
+$('start').onclick = () => { spoken = ''; say('Get ready'); post('/start', { rounds }); };
+$('stop').onclick = () => post('/stop');
+$('mute').onclick = () => {
+  muted = !muted;
+  $('mute').textContent = muted ? '🔇 Voice off' : '🔊 Voice on';
+  $('mute').setAttribute('aria-pressed', muted);
+  if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
+};
+$('save').onclick = () => {
+  const link = document.createElement('a');
+  link.download = 'wifi-lie-detector.png';
+  link.href = $('sharecard').toDataURL('image/png');
+  link.click();
+};
+$('copy').onclick = async () => {
+  const r = last.result;
+  const text = `WiFi Lie Detector: ${r.correct}/${r.total} rounds correct. Verdict: ${r.verdict}.` +
+               (last.simulated ? ' (simulated data)' : '');
+  try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied ✓'; }
+  catch { $('copy').textContent = 'Could not copy'; }
+  setTimeout(() => $('copy').textContent = 'Copy result', 1800);
+};
+
+// Spoken prompts, so you do not have to watch the screen while walking.
+function say(text) {
+  if (!muted && 'speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }
+}
+
+function stage(s) {
+  const walk = s.prompt === 'WALK';
+  const turn = `Round ${s.round} of ${s.total}`;
+  const go = { icon: walk ? '🚶' : '✋', big: walk ? 'WALK' : 'STAY STILL', color: walk ? 'var(--walk)' : 'var(--still)', mood: walk ? 'walk' : 'still' };
+  if (s.phase === 'calibrating') return { icon: '🤫', big: 'FREEZE', color: 'var(--warn)', mood: 'freeze', hint: 'Learning what a quiet room looks like.' };
+  if (s.phase === 'ready') return { ...go, hint: `${turn}: get ready...` };
+  if (s.phase === 'measuring') return { ...go, hint: `${turn}: ${walk ? 'keep walking!' : 'do not move!'}` };
+  return { icon: '📱', big: 'Get ready', color: 'var(--warn)', mood: 'freeze', hint: 'Put the device down and keep still.' };
+}
+
+function render(s) {
+  last = s;
+  const running = RUNNING.includes(s.phase);
+  const done = s.phase === 'done';
+  $('home').hidden = running || done;
+  $('run').hidden = !running;
+  $('result').hidden = !done;
+  $('details').hidden = !done;
+  $('signal').hidden = !(running || done);
+  $('start').hidden = running;
+  $('rounds').hidden = running;
+  $('stop').hidden = !running;
+  $('save').hidden = $('copy').hidden = !done;
+  $('start').textContent = done ? 'Test again' : 'Start test';
+  $('sim').hidden = !s.simulated;
+  $('source').textContent = s.source ? `Signal source: ${s.source}` : 'Not connected';
+  $('problem').hidden = !(s.phase === 'error' || s.phase === 'offline');
+  $('problem').textContent = s.phase === 'error' ? s.error : 'Cannot reach the program. Start lie_detector.py again.';
+
+  if (running) {
+    const view = stage(s);
+    const key = `${s.phase}-${s.round}`;
+    if (key !== phaseKey) { phaseKey = key; phaseLength = Math.max(s.left, 1); }
+    document.body.dataset.mood = view.mood;
+    $('icon').textContent = view.icon;
+    $('big').textContent = view.big;
+    $('big').style.color = view.color;
+    $('count').textContent = s.left ? `${s.left}s` : '';
+    $('hint').textContent = view.hint;
+    $('arc').style.stroke = view.color;
+    $('arc').style.strokeDasharray = CIRCLE;
+    $('arc').style.strokeDashoffset = CIRCLE * (1 - Math.min(s.left / phaseLength, 1));
+    if (key !== spoken) {
+      spoken = key;
+      if (s.phase === 'calibrating') say('Freeze');
+      if (s.phase === 'ready') say(s.prompt === 'WALK' ? 'Walk' : 'Stay still');
+    }
+  } else {
+    delete document.body.dataset.mood;
+    phaseKey = '';
+  }
+
+  const made = s.rounds || [];
+  $('dots').replaceChildren(...Array.from({ length: running || done ? s.total : 0 }, (_, i) => {
+    const dot = document.createElement('div'), r = made[i];
+    const now = !r && running && i === s.round - 1;
+    dot.className = 'dot' + (r ? (r.truth === r.guess ? ' right' : ' wrong') : now ? ' now' : '');
+    dot.textContent = r ? (r.truth === r.guess ? '✓' : '✗') : '';
+    return dot;
+  }));
+
+  const h = s.history || [];
+  if (running || done) drawGraph(h);
+
+  if (done) {
+    const key = JSON.stringify(made) + s.limit;
+    if (key !== finished) { finished = key; showResult(s, key); }
+  } else {
+    $('tip').hidden = true;
+  }
+}
+
+function showResult(s, key) {
+  drawCard(s);
+  const word = moving => moving ? '🚶 Walk' : '✋ Still';
+  $('table').replaceChildren(...s.rounds.map((r, i) => {
+    const row = document.createElement('tr');
+    for (const text of [i + 1, word(r.truth), r.guess ? 'Moving' : 'Still', r.truth === r.guess ? '✅ Correct' : '❌ Wrong']) {
+      row.insertCell().textContent = text;
+    }
+    return row;
+  }));
+  showTip(s);
+
+  // Reloading the page must not save the same run twice.
+  const runs = load();
+  if (!s.simulated && !runs.some(r => r.key === key)) {
+    runs.unshift({ key, when: Date.now(), correct: s.result.correct, total: s.result.total, verdict: s.result.verdict });
+    store(runs.slice(0, 8));
+    showHistory();
+  }
+  if (spoken !== 'done') { spoken = 'done'; say(`Done. ${s.result.correct} out of ${s.result.total}`); }
+}
+
+function showTip(s) {
+  const r = s.result, h = s.history || [];
+  const spread = h.length ? Math.max(...h) - Math.min(...h) : 0;
+  let title = '', body = '';
+  if (r.missed && spread <= 3) {
+    title = 'Your signal barely moved.';
+    body = `It stayed within ${spread} points, even while you walked, so there was nothing to detect. Move the laptop or phone 1 to 2 metres from the router and walk right between them.`;
+  } else if (r.false_alarms > r.missed) {
+    title = 'Too many false alarms.';
+    body = 'Something changed the signal while you stood still. Check for other people or pets, and do not touch the device.';
+  } else if (r.missed) {
+    title = 'It missed some movement.';
+    body = 'Walk closer to the straight line between the device and router, and keep moving for the whole round.';
+  }
+  $('tip').hidden = !title;
+  const strong = document.createElement('b');
+  strong.textContent = title + ' ';
+  $('tip').replaceChildren(strong, body);
+}
+
+function showHistory() {
+  const runs = load();
+  $('history').hidden = !runs.length;
+  $('past').replaceChildren(...runs.map(r => {
+    const row = document.createElement('div');
+    row.className = 'past';
+    const when = document.createElement('span'), score = document.createElement('b');
+    when.textContent = new Date(r.when).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    score.textContent = `${r.correct}/${r.total} · ${r.verdict}`;
+    row.append(when, score);
+    return row;
+  }));
+}
+
+function drawGraph(h) {
+  const canvas = $('graph'), ratio = devicePixelRatio || 1;
+  const w = canvas.clientWidth, height = 110;
+  canvas.width = w * ratio; canvas.height = height * ratio;
+  const g = canvas.getContext('2d');
+  g.scale(ratio, ratio);
+  g.strokeStyle = '#ffffff10';
+  for (let y = 10; y < height; y += 30) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  if (h.length < 2) return;
+  const min = Math.min(...h), max = Math.max(...h);
+  $('now').textContent = h[h.length - 1];
+  $('range').textContent = `${min} to ${max}`;
+  // At least 12 points tall, so a flat signal looks flat instead of zoomed in.
+  const middle = (min + max) / 2, half = Math.max((max - min) / 2 + 2, 6);
+  const point = (v, i) => [i * w / 119, height / 2 - (v - middle) / half * (height / 2 - 6)];
+  g.beginPath();
+  h.forEach((v, i) => g.lineTo(...point(v, i)));
+  g.strokeStyle = '#4fc3ff'; g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke();
+  g.lineTo(point(h[h.length - 1], h.length - 1)[0], height); g.lineTo(0, height);
+  const fill = g.createLinearGradient(0, 0, 0, height);
+  fill.addColorStop(0, '#4fc3ff40'); fill.addColorStop(1, '#4fc3ff00');
+  g.fillStyle = fill; g.fill();
+}
+
+function drawCard(s) {
+  const g = $('sharecard').getContext('2d'), r = s.result;
+  const color = { 'REAL SIGNAL': '#34e08a', 'NOT PROVEN': '#ffcf5c' }[r.verdict] || '#ff6479';
+  const background = g.createLinearGradient(0, 0, 1200, 675);
+  background.addColorStop(0, '#0f1a33'); background.addColorStop(1, '#070b16');
+  g.fillStyle = background; g.fillRect(0, 0, 1200, 675);
+  g.fillStyle = color; g.fillRect(0, 0, 1200, 14);
+  g.textAlign = 'center';
+  const text = (t, x, y, size, fill, weight = 400) => {
+    g.fillStyle = fill; g.font = `${weight} ${size}px "Segoe UI", system-ui, sans-serif`; g.fillText(t, x, y);
+  };
+  text('📡  WiFi LIE DETECTOR', 600, 85, 36, '#e8f0ff', 700);
+  text('Can WiFi really see you move?', 600, 125, 24, '#8496ba');
+  text(`${r.correct} / ${r.total}`, 600, 305, 170, '#ffffff', 800);
+  text('rounds guessed right in a blind test', 600, 355, 28, '#8496ba');
+  g.fillStyle = color + '22'; g.beginPath(); g.roundRect(250, 390, 700, 90, 45); g.fill();
+  text(r.verdict, 600, 452, 48, color, 800);
+  const chance = r.coin_chance * 100;
+  text(`A coin flip does this well ${chance < 1 ? 'less than 1' : Math.round(chance)}% of the time`, 600, 535, 28, '#e8f0ff');
+  text(`Missed movement: ${r.missed}    ·    False alarms: ${r.false_alarms}`, 600, 578, 24, '#8496ba');
+  text(s.simulated ? 'SIMULATED DATA: not a real measurement' : `Source: ${s.source}`, 600, 638, 22,
+       s.simulated ? '#ffcf5c' : '#8496ba', s.simulated ? 700 : 400);
+}
+
+async function poll() {
+  let s;
+  try { s = await (await fetch('/state')).json(); }
+  catch { s = { phase: 'offline' }; }
+  render(s);
+  setTimeout(poll, 300);
+}
+showHistory();
+poll();
+</script>
+</body>
+</html>

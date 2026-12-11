@@ -3,6 +3,11 @@
 **"WiFi can see you move!" Can it, in *your* room? Take the blind test and find out.**
 
 <p align="center">
+  <a href="https://ratul345.github.io/wifi-lie-detector/"><b>Website</b></a> ·
+  <a href="https://ratul345.github.io/wifi-lie-detector/demo.html"><b>Try the demo in your browser</b></a>
+</p>
+
+<p align="center">
   <img src="docs/demo.gif" width="600" alt="A blind test running: walk and stay-still prompts, then a score card">
 </p>
 
